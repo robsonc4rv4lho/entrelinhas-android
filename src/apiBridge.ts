@@ -79,11 +79,14 @@ async function createDeviceSession(): Promise<DeviceUser | null> {
     try {
       const user = await readSession();
       if (user && user !== "expired") return user;
-      if (user === "expired" && await refreshTokens()) {
+      if (user !== "expired") return null;
+      const refreshed = await refreshTokens();
+      if (!refreshed) {
+        if (readTokens()) return null;
+      } else {
         const refreshedUser = await readSession();
         if (refreshedUser && refreshedUser !== "expired") return refreshedUser;
-      } else if (user !== "expired") {
-        return null;
+        if (refreshedUser !== "expired") return null;
       }
     } catch {
       return null;
