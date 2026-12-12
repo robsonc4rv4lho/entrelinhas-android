@@ -59,11 +59,20 @@ export async function ensureDeviceSession(): Promise<{ id: number; email: string
   const current = readTokens();
   const headers = new Headers({ apikey: API_KEY, "Content-Type": "application/json" });
   if (current?.access_token) {
+    const readSession = async () => {
+      const tokens = readTokens();
+      if (!tokens?.access_token) return null;
+      const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return null;
+      const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } }>(await response.text());
+      return body.user;
+    };
     try {
-      const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${current.access_token}` }, signal: AbortSignal.timeout(8000) });
-      if (response.ok) {
-        const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } }>(await response.text());
-        return body.user;
+      const user = await readSession();
+      if (user) return user;
+      if (await refreshTokens()) {
+        const refreshedUser = await readSession();
+        if (refreshedUser) return refreshedUser;
       }
     } catch {}
     clearEntrelinhasAuth();
@@ -96,7 +105,7 @@ async function performRefresh(): Promise<boolean> {
   try {
     const response = await nativeFetch(`${API_BASE}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { apikey: API_KEY, "Content-Type": "application/json" },
       body: superjson.stringify({ refreshToken: current.refresh_token }),
       signal: AbortSignal.timeout(8000),
     });
