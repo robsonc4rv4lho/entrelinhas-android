@@ -1,6 +1,6 @@
 import superjson from "superjson";
-import { getLocalEntries, hasClearPending, mergeServerEntries } from "../../../src/offlineStore";
-import { syncPendingEntries } from "../../../src/offlineSync";
+import { getLocalEntries, hasClearPending, mergeServerEntries } from "../../src/offlineStore";
+import { syncPendingEntries } from "../../src/offlineSync";
 
 export type Entry = {
   id: string;
