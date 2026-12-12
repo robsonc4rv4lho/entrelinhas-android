@@ -45,12 +45,26 @@ export async function getPendingEntries(): Promise<StoredEntry[]> {
   return (await getLocalEntries()).filter((entry) => entry.syncStatus === "pending");
 }
 
-export async function markEntrySynced(entryDate: string): Promise<void> {
-  const current = (await getLocalEntries()).find((entry) => entry.entryDate === entryDate);
-  if (!current) return;
+export async function markEntrySynced(entryDate: string, sent: Entry): Promise<void> {
   const db = await openDatabase();
-  try { await requestResult(db.transaction(ENTRIES, "readwrite").objectStore(ENTRIES).put({ ...current, syncStatus: "synced" })); }
-  finally { db.close(); }
+  try {
+    const tx = db.transaction(ENTRIES, "readwrite");
+    const store = tx.objectStore(ENTRIES);
+    const request = store.get(entryDate);
+    request.onsuccess = () => {
+      const current = request.result as StoredEntry | undefined;
+      if (!current) return;
+      const unchanged = current.reflectionNote === sent.reflectionNote &&
+        JSON.stringify(current.dailyAnswers) === JSON.stringify(sent.dailyAnswers) &&
+        JSON.stringify(current.resultadoWho5) === JSON.stringify(sent.resultadoWho5);
+      if (unchanged) store.put({ ...current, syncStatus: "synced" });
+    };
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Falha ao atualizar a sincronização local."));
+      tx.onabort = () => reject(tx.error ?? new Error("Atualização da sincronização cancelada."));
+    });
+  } finally { db.close(); }
 }
 
 export async function mergeServerEntries(entries: Entry[]): Promise<void> {
