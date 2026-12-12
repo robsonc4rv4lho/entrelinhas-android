@@ -1,8 +1,8 @@
 import { z } from "zod";
 import superjson from "superjson";
 import { calcularIndiceExploratorio, VERSAO_MAPA_AUTORRELATO } from "../helpers/who5-explorer";
-import { saveLocalEntry, getLocalEntries } from "../../../src/offlineStore";
-import { syncPendingEntries } from "../../../src/offlineSync";
+import { saveLocalEntry, getLocalEntries } from "../../src/offlineStore";
+import { syncPendingEntries } from "../../src/offlineSync";
 
 export const schema = z.object({
   entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
