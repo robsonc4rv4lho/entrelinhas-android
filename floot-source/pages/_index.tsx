@@ -131,7 +131,6 @@ function EntrelinhasApp() {
   const answeredCount = answers.filter((v, i) => v > 0 || unsure[i]).length;
   const complete = answeredCount >= 5;
   const todayEntry = entries.find((entry) => entry.entryDate === today);
-  const todaySyncStatus = todayEntry?.syncStatus ?? "pending";
   const pendingSyncCount = entries.filter((entry) => entry.syncStatus === "pending").length;
   const todayEntryLegacy = Boolean(todayEntry && todayEntry.resultadoWho5?.versaoQuestionario !== "v3");
   const cycleEntries = useMemo(() => {
