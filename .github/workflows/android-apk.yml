@@ -37,6 +37,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Install image tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+
       - name: Install frontend dependencies
         run: npm install
 
@@ -49,16 +54,53 @@ jobs:
       - name: Generate native Android project
         run: npx cap add android
 
-      - name: Apply Entrelinhas launcher icon
+      - name: Generate proper Android launcher icons
+        shell: bash
         run: |
+          set -euo pipefail
+          source_image="assets/entrelinhas-icon.jpg"
+          test -s "$source_image"
+
+          declare -A sizes=(
+            [mdpi]=48
+            [hdpi]=72
+            [xhdpi]=96
+            [xxhdpi]=144
+            [xxxhdpi]=192
+          )
+
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            mkdir -p "android/app/src/main/res/mipmap-$density"
-            rm -f "android/app/src/main/res/mipmap-$density/ic_launcher.png" "android/app/src/main/res/mipmap-$density/ic_launcher_round.png"
-            cp assets/entrelinhas-icon.jpg "android/app/src/main/res/mipmap-$density/ic_launcher.jpg"
-            cp assets/entrelinhas-icon.jpg "android/app/src/main/res/mipmap-$density/ic_launcher_round.jpg"
+            size="${sizes[$density]}"
+            dir="android/app/src/main/res/mipmap-$density"
+            mkdir -p "$dir"
+
+            # Legacy launcher: square canvas, original proportions preserved.
+            convert "$source_image" -auto-orient -thumbnail "$((size * 68 / 100))x$((size * 68 / 100))" \
+              -background '#0f0e17' -gravity center -extent "${size}x${size}" "$dir/ic_launcher.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+
+            # Adaptive foreground: keep artwork inside Android's central safe zone.
+            adaptive_size="$((size * 108 / 48))"
+            convert "$source_image" -auto-orient -thumbnail "$((adaptive_size * 62 / 100))x$((adaptive_size * 62 / 100))" \
+              -background none -gravity center -extent "${adaptive_size}x${adaptive_size}" "$dir/ic_launcher_foreground.png"
           done
-          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          cat > android/app/src/main/res/values/ic_launcher_background.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#0f0e17</color>
+          </resources>
+          XML
 
       - name: Sync local bundle into Android
         run: npx cap sync android
