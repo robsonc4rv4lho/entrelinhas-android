@@ -20,7 +20,8 @@ export type OutputType = {
 export const getWellbeingEntries = async (_init?: RequestInit): Promise<OutputType> => {
   const local = await getLocalEntries();
   if (navigator.onLine) {
-    await syncPendingEntries();
+    const synced = await syncPendingEntries();
+    if (!synced) return { entries: local, preferences: { reminderEnabled: true, reminderTime: "19:30", timezone: "America/Sao_Paulo" } };
     if (await hasClearPending()) return { entries: await getLocalEntries(), preferences: { reminderEnabled: true, reminderTime: "19:30", timezone: "America/Sao_Paulo" } };
     try {
       const response = await fetch("/_api/wellbeing_entries", { method: "GET", signal: AbortSignal.timeout(8000) });
