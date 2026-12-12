@@ -99,7 +99,7 @@ async function anonymousLogin(request: Request): Promise<Response> {
   if (!user) {
     const email = `device+${data.user.id}@anonymous.entrelinhas.invalid`;
     const { data: created, error: createError } = await db.from("users")
-      .insert({ email, display_name: "Meu Entrelinhas", role: "user", auth_user_id: data.user.id })
+      .insert({ email, display_name: "", role: "user", auth_user_id: data.user.id })
       .select("id,email,display_name,avatar_url,role,auth_user_id")
       .single();
     if (createError || !created) {
