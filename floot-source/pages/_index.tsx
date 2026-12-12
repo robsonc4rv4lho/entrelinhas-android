@@ -131,6 +131,7 @@ function EntrelinhasApp() {
   const answeredCount = answers.filter((v, i) => v > 0 || unsure[i]).length;
   const complete = answeredCount >= 5;
   const todayEntry = entries.find((entry) => entry.entryDate === today);
+  const todaySyncStatus = todayEntry?.syncStatus ?? "pending";
   const todayEntryLegacy = Boolean(todayEntry && todayEntry.resultadoWho5?.versaoQuestionario !== "v3");
   const cycleEntries = useMemo(() => {
     const start = new Date(today + "T12:00:00-03:00"); start.setDate(start.getDate() - 13);
@@ -179,6 +180,12 @@ function EntrelinhasApp() {
       .finally(() => setLoading(false));
     getBreathingFeature().catch(() => ({ enabled: true })).then((result) => { if (result.enabled) setNotice(""); });
   }, [today]);
+
+  useEffect(() => {
+    const syncWhenOnline = () => { void getWellbeingEntries().then((result) => setEntries(result.entries)); };
+    window.addEventListener("online", syncWhenOnline);
+    return () => window.removeEventListener("online", syncWhenOnline);
+  }, []);
 
   useEffect(() => {
     if (!favoritesLoaded) return;
@@ -233,8 +240,8 @@ function EntrelinhasApp() {
     if (!complete || todayEntryLegacy) return;
     setSaving(true); setError(""); setNotice("");
     try {
-      await postWellbeingEntry({ entryDate: today, dailyAnswers: answers.map((v, i) => unsure[i] ? 0 : v), reflectionNote: note.trim(), who5Answers: null, questionSnapshot: questions.map(({ title, scale }) => ({ title, scale })) });
-      const result = await getWellbeingEntries(); setEntries(result.entries); setSaved(true); setNotice("Seu registro foi guardado e sincronizado com sua conta.");
+      const savedResult = await postWellbeingEntry({ entryDate: today, dailyAnswers: answers.map((v, i) => unsure[i] ? 0 : v), reflectionNote: note.trim(), who5Answers: null, questionSnapshot: questions.map(({ title, scale }) => ({ title, scale })) });
+      const result = await getWellbeingEntries(); setEntries(result.entries); setSaved(true); setNotice(savedResult.synced ? "Seu registro foi guardado e sincronizado." : "Seu registro está salvo neste aparelho e será sincronizado quando houver internet.");
     } catch (err) { setError(err instanceof Error ? err.message : "Não foi possível salvar o registro."); }
     finally { setSaving(false); }
   };
@@ -253,7 +260,7 @@ function EntrelinhasApp() {
   return <main className={`${styles.app} ${styles[dayPeriod]}`} data-period={dayPeriod}>
     <header className={styles.header}>
       <Link to="/" className={styles.brand}><span className={styles.brandMark}>✳</span><span>ENTRELINHAS<small>UM LUGAR PARA SE ESCUTAR</small></span></Link>
-      <div className={styles.headerRight}>{authState.type === "authenticated" && authState.user.role === "admin" && <Link to="/admin" className={styles.adminLink}>Painel administrativo</Link>}<span className={styles.syncTag}><Cloud size={14}/> Conta sincronizada</span><button className={styles.iconButton} onClick={() => void (async () => { try { await disablePush({ disableReminder: false }); } catch {} await logout(); })()} aria-label="Sair da conta"><LogOut size={17}/></button></div>
+      <div className={styles.headerRight}>{authState.type === "authenticated" && authState.user.role === "admin" && <Link to="/admin" className={styles.adminLink}>Painel administrativo</Link>}<span className={styles.syncTag}><Cloud size={14}/>{todayEntry && todaySyncStatus === "synced" ? "Sincronizado" : todayEntry ? "Salvo neste aparelho" : navigator.onLine ? "Pronto para começar" : "Modo offline"}</span>{authState.type === "authenticated" && authState.user.id > 0 && !authState.user.isAnonymous && <button className={styles.iconButton} onClick={() => void (async () => { try { await disablePush({ disableReminder: false }); } catch {} await logout(); })()} aria-label="Sair da conta"><LogOut size={17}/></button>}</div>
     </header>
     <section className={styles.hero}>
       <div className={styles.heroText}><span className={styles.eyebrow}>UM MOMENTO PARA VOCÊ · {dateLabel(today)}</span><h1>{firstName ? `${firstName},` : "Hoje,"}<br/><em>como foi estar</em><br/>em você?</h1><p>Nem todo sentimento precisa de uma resposta. Às vezes, só de espaço.</p><div className={styles.heroMeta}><span><span className={styles.liveDot}/> Seu ritmo, suas palavras</span><span className={styles.progressLabel}>{answeredCount} de 10 perguntas respondidas</span><span className={styles.periodBadge}><span className={styles.periodDot}/>{dayPeriod === "morning" ? "MANHÃ" : dayPeriod === "afternoon" ? "TARDE" : dayPeriod === "sunset" ? "ENTARDECER" : "NOITE"}</span></div><div className={styles.progressTrack} role="progressbar" aria-label="Progresso das perguntas respondidas" aria-valuemin={0} aria-valuemax={10} aria-valuenow={answeredCount}><i style={{ width: (answeredCount * 10) + "%" }}/></div></div>
