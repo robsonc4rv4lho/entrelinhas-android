@@ -46,7 +46,7 @@ Esses contatos também devem estar disponíveis na tela de login. O Entrelinhas 
 
 ## Privacidade e dados
 
-Os registros são associados à conta da pessoa e sincronizados para permitir continuidade entre dispositivos. O aplicativo deve explicar com clareza onde e como os dados são armazenados e oferecer uma opção para apagar os registros.
+Os registros são salvos primeiro no próprio aparelho, sem exigir cadastro, e continuam disponíveis sem internet. Quando houver conexão, o aplicativo cria uma identidade anônima exclusiva daquela instalação e sincroniza os registros com o Supabase. Os dados locais são mantidos após a sincronização. Como não há conta com e-mail ou senha, a identidade anônima não pode ser recuperada em outro aparelho se o aplicativo for desinstalado ou os dados forem apagados.
 
 Não inclua neste repositório senhas, tokens, chaves privadas, credenciais ou dados pessoais. A proteção das informações pessoais é parte essencial do projeto.
 
@@ -67,7 +67,7 @@ A tela de login utiliza um carrossel automático de dez ilustrações e apresent
 
 ## Acesso e código-fonte
 
-O Entrelinhas é, antes de tudo, uma experiência web acessível pelo navegador. O mesmo projeto também contempla a versão Android, mantendo a continuidade dos registros por meio da infraestrutura de autenticação e dados baseada no Supabase.
+O Entrelinhas é, antes de tudo, uma experiência web acessível pelo navegador. O mesmo projeto também contempla a versão Android. A versão Android funciona offline, mantém o histórico no aparelho e sincroniza com o Supabase quando a conexão retorna, sem solicitar cadastro ou login.
 
 - **Aplicativo:** Entrelinhas
 - **Idioma:** português do Brasil (pt-BR)
@@ -78,6 +78,9 @@ O Entrelinhas é, antes de tudo, uma experiência web acessível pelo navegador.
 ## Diretrizes para evolução
 
 - Preservar os registros e a continuidade da experiência.
+- Salvar cada check-in localmente antes de tentar sincronizar.
+- Usar uma identidade anônima exclusiva por instalação, sem solicitar dados pessoais.
+- Nunca apagar registros locais após sincronização bem-sucedida.
 - Não adicionar questionários além das dez perguntas autorais.
 - Não introduzir diagnóstico, classificação clínica ou inferência automática de risco.
 - Qualquer análise futura por IA deverá ser opcional, mediante consentimento explícito, e não poderá apresentar conclusões clínicas.
