@@ -8,6 +8,7 @@ async function send(path: string, body?: unknown): Promise<boolean> {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json" },
       ...(body === undefined ? {} : { body: superjson.stringify(body) }),
+      signal: AbortSignal.timeout(8000),
     });
     return response.ok;
   } catch {
