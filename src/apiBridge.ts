@@ -1,6 +1,7 @@
 import superjson from "superjson";
 
 const API_BASE = "https://qwzbzwxzczckkwgqyhzi.supabase.co/functions/v1/entrelinhas-api";
+const API_KEY = "sb_publishable_N-UiRiiAu0wDNw5FgbPfzw_K-niO7lA";
 const AUTH_KEY = "entrelinhas.auth.v1";
 const RECOVERY_KEY = "entrelinhas.auth.recovery.v1";
 const nativeFetch = window.fetch.bind(window);
@@ -53,6 +54,58 @@ export function clearEntrelinhasAuth() {
   localStorage.removeItem(RECOVERY_KEY);
 }
 
+
+type DeviceUser = { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean };
+let deviceSessionPromise: Promise<DeviceUser | null> | null = null;
+
+export function ensureDeviceSession(): Promise<DeviceUser | null> {
+  if (deviceSessionPromise) return deviceSessionPromise;
+  deviceSessionPromise = createDeviceSession().finally(() => { deviceSessionPromise = null; });
+  return deviceSessionPromise;
+}
+
+async function createDeviceSession(): Promise<DeviceUser | null> {
+  const current = readTokens();
+  const headers = new Headers({ apikey: API_KEY, "Content-Type": "application/json" });
+  if (current?.access_token) {
+    const readSession = async () => {
+      const tokens = readTokens();
+      if (!tokens?.access_token) return null;
+      const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return response.status === 401 ? "expired" as const : null;
+      const body = superjson.parse<{ user: DeviceUser }>(await response.text());
+      return body.user;
+    };
+    try {
+      const user = await readSession();
+      if (user && user !== "expired") return user;
+      if (user !== "expired") return null;
+      const refreshed = await refreshTokens();
+      if (!refreshed) {
+        if (readTokens()) return null;
+      } else {
+        const refreshedUser = await readSession();
+        if (refreshedUser && refreshedUser !== "expired") return refreshedUser;
+        if (refreshedUser !== "expired") return null;
+      }
+    } catch {
+      return null;
+    }
+    clearEntrelinhasAuth();
+  }
+
+  try {
+    const response = await nativeFetch(`${API_BASE}/auth/anonymous`, { method: "POST", headers, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return null;
+    const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean }; access_token: string; refresh_token: string; expires_at?: number }>(await response.text());
+    if (!body.access_token || !body.refresh_token || !body.user) return null;
+    saveTokens({ access_token: body.access_token, refresh_token: body.refresh_token, expires_at: body.expires_at });
+    return body.user;
+  } catch {
+    return null;
+  }
+}
+
 let refreshPromise: Promise<boolean> | null = null;
 
 function refreshTokens(): Promise<boolean> {
@@ -68,8 +121,9 @@ async function performRefresh(): Promise<boolean> {
   try {
     const response = await nativeFetch(`${API_BASE}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { apikey: API_KEY, "Content-Type": "application/json" },
       body: superjson.stringify({ refreshToken: current.refresh_token }),
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {
       clearEntrelinhasAuth();
@@ -95,13 +149,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const target = `${API_BASE}/${route}`;
   const send = () => {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    headers.set("apikey", API_KEY);
     const tokens = readTokens();
     if (tokens?.access_token) headers.set("Authorization", `Bearer ${tokens.access_token}`);
     return nativeFetch(target, { ...init, headers, credentials: "omit" });
   };
 
   let response = await send();
-  const publicAuthRoute = route.startsWith("auth/login_with_password") ||
+  const publicAuthRoute = route.startsWith("auth/anonymous") || route.startsWith("auth/login_with_password") ||
     route.startsWith("auth/register_with_password") ||
     route.startsWith("auth/request_password_reset") ||
     route.startsWith("auth/refresh");

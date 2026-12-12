@@ -53,13 +53,14 @@ async function currentUser(request: Request): Promise<{ user: any; authUser: any
   return user ? { user, authUser: authData.user } : null;
 }
 
-function userDto(user: any) {
+function userDto(user: any, isAnonymous = false) {
   return {
     id: Number(user.id),
     email: user.email,
     displayName: user.display_name,
     avatarUrl: user.avatar_url ?? null,
     role: user.role,
+    isAnonymous,
   };
 }
 
@@ -80,6 +81,35 @@ async function signInResponse(request: Request, user: any, password: string): Pr
     return json(request, { message: "Não foi possível concluir a autenticação. Tente novamente." }, 401);
   }
   return json(request, { user: userDto(user), ...authSessionDto(data.session) });
+}
+
+
+async function anonymousLogin(request: Request): Promise<Response> {
+  const { data, error } = await authClient.auth.signInAnonymously();
+  if (error || !data.user || !data.session) {
+    console.error("Anonymous device sign-in failed", error?.message);
+    return json(request, { message: "Não foi possível preparar a sincronização. Seus registros continuam salvos neste aparelho." }, 503);
+  }
+
+  let { data: user } = await db.from("users")
+    .select("id,email,display_name,avatar_url,role,auth_user_id")
+    .eq("auth_user_id", data.user.id)
+    .maybeSingle();
+
+  if (!user) {
+    const email = `device+${data.user.id}@anonymous.entrelinhas.invalid`;
+    const { data: created, error: createError } = await db.from("users")
+      .insert({ email, display_name: "", role: "user", auth_user_id: data.user.id })
+      .select("id,email,display_name,avatar_url,role,auth_user_id")
+      .single();
+    if (createError || !created) {
+      console.error("Anonymous profile creation failed", createError?.message);
+      return json(request, { message: "Não foi possível preparar o espaço deste aparelho." }, 500);
+    }
+    user = created;
+  }
+
+  return json(request, { user: userDto(user, true), ...authSessionDto(data.session) });
 }
 
 async function login(request: Request): Promise<Response> {
@@ -265,7 +295,7 @@ async function refreshAuth(request: Request): Promise<Response> {
 async function session(request: Request): Promise<Response> {
   const current = await currentUser(request);
   if (!current) return json(request, { error: "Not authenticated" }, 401);
-  return json(request, { user: userDto(current.user) });
+  return json(request, { user: userDto(current.user, current.authUser.is_anonymous === true) });
 }
 
 async function logout(request: Request): Promise<Response> {
@@ -458,6 +488,7 @@ async function handle(request: Request): Promise<Response> {
     .replace(/^\/entrelinhas-api\/?/, "")
     .replace(/^\/+/, "");
   try {
+    if (route === "auth/anonymous" && request.method === "POST") return await anonymousLogin(request);
     if (route === "auth/login_with_password" && request.method === "POST") return await login(request);
     if (route === "auth/register_with_password" && request.method === "POST") return await register(request);
     if (route === "auth/session" && request.method === "GET") return await session(request);
