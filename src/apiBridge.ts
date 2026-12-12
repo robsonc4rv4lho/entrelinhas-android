@@ -1,6 +1,7 @@
 import superjson from "superjson";
 
 const API_BASE = "https://qwzbzwxzczckkwgqyhzi.supabase.co/functions/v1/entrelinhas-api";
+const API_KEY = "sb_publishable_N-UiRiiAu0wDNw5FgbPfzw_K-niO7lA";
 const AUTH_KEY = "entrelinhas.auth.v1";
 const RECOVERY_KEY = "entrelinhas.auth.recovery.v1";
 const nativeFetch = window.fetch.bind(window);
@@ -53,6 +54,33 @@ export function clearEntrelinhasAuth() {
   localStorage.removeItem(RECOVERY_KEY);
 }
 
+
+export async function ensureDeviceSession(): Promise<{ id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } | null> {
+  const current = readTokens();
+  const headers = new Headers({ apikey: API_KEY, "Content-Type": "application/json" });
+  if (current?.access_token) {
+    try {
+      const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${current.access_token}` } });
+      if (response.ok) {
+        const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } }>(await response.text());
+        return body.user;
+      }
+    } catch {}
+    clearEntrelinhasAuth();
+  }
+
+  try {
+    const response = await nativeFetch(`${API_BASE}/auth/anonymous`, { method: "POST", headers });
+    if (!response.ok) return null;
+    const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean }; access_token: string; refresh_token: string; expires_at?: number }>(await response.text());
+    if (!body.access_token || !body.refresh_token || !body.user) return null;
+    saveTokens({ access_token: body.access_token, refresh_token: body.refresh_token, expires_at: body.expires_at });
+    return body.user;
+  } catch {
+    return null;
+  }
+}
+
 let refreshPromise: Promise<boolean> | null = null;
 
 function refreshTokens(): Promise<boolean> {
@@ -95,13 +123,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const target = `${API_BASE}/${route}`;
   const send = () => {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    headers.set("apikey", API_KEY);
     const tokens = readTokens();
     if (tokens?.access_token) headers.set("Authorization", `Bearer ${tokens.access_token}`);
     return nativeFetch(target, { ...init, headers, credentials: "omit" });
   };
 
   let response = await send();
-  const publicAuthRoute = route.startsWith("auth/login_with_password") ||
+  const publicAuthRoute = route.startsWith("auth/anonymous") || route.startsWith("auth/login_with_password") ||
     route.startsWith("auth/register_with_password") ||
     route.startsWith("auth/request_password_reset") ||
     route.startsWith("auth/refresh");
