@@ -55,7 +55,16 @@ export function clearEntrelinhasAuth() {
 }
 
 
-export async function ensureDeviceSession(): Promise<{ id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } | null> {
+type DeviceUser = { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean };
+let deviceSessionPromise: Promise<DeviceUser | null> | null = null;
+
+export function ensureDeviceSession(): Promise<DeviceUser | null> {
+  if (deviceSessionPromise) return deviceSessionPromise;
+  deviceSessionPromise = createDeviceSession().finally(() => { deviceSessionPromise = null; });
+  return deviceSessionPromise;
+}
+
+async function createDeviceSession(): Promise<DeviceUser | null> {
   const current = readTokens();
   const headers = new Headers({ apikey: API_KEY, "Content-Type": "application/json" });
   if (current?.access_token) {
@@ -63,18 +72,22 @@ export async function ensureDeviceSession(): Promise<{ id: number; email: string
       const tokens = readTokens();
       if (!tokens?.access_token) return null;
       const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(8000) });
-      if (!response.ok) return null;
-      const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } }>(await response.text());
+      if (!response.ok) return response.status === 401 ? "expired" as const : null;
+      const body = superjson.parse<{ user: DeviceUser }>(await response.text());
       return body.user;
     };
     try {
       const user = await readSession();
-      if (user) return user;
-      if (await refreshTokens()) {
+      if (user && user !== "expired") return user;
+      if (user === "expired" && await refreshTokens()) {
         const refreshedUser = await readSession();
-        if (refreshedUser) return refreshedUser;
+        if (refreshedUser && refreshedUser !== "expired") return refreshedUser;
+      } else if (user !== "expired") {
+        return null;
       }
-    } catch {}
+    } catch {
+      return null;
+    }
     clearEntrelinhasAuth();
   }
 
