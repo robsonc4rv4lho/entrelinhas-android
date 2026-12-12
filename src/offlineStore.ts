@@ -46,25 +46,27 @@ export async function getPendingEntries(): Promise<StoredEntry[]> {
 }
 
 export async function markEntrySynced(entryDate: string): Promise<void> {
+  const current = (await getLocalEntries()).find((entry) => entry.entryDate === entryDate);
+  if (!current) return;
   const db = await openDatabase();
-  try {
-    const tx = db.transaction(ENTRIES, "readwrite");
-    const store = tx.objectStore(ENTRIES);
-    const current = await requestResult(store.get(entryDate)) as StoredEntry | undefined;
-    if (current) await requestResult(store.put({ ...current, syncStatus: "synced" }));
-  } finally { db.close(); }
+  try { await requestResult(db.transaction(ENTRIES, "readwrite").objectStore(ENTRIES).put({ ...current, syncStatus: "synced" })); }
+  finally { db.close(); }
 }
 
 export async function mergeServerEntries(entries: Entry[]): Promise<void> {
+  const pendingDates = new Set((await getLocalEntries()).filter((entry) => entry.syncStatus === "pending").map((entry) => entry.entryDate));
   const db = await openDatabase();
   try {
     const tx = db.transaction(ENTRIES, "readwrite");
     const store = tx.objectStore(ENTRIES);
     for (const entry of entries) {
-      const local = await requestResult(store.get(entry.entryDate)) as StoredEntry | undefined;
-      if (local?.syncStatus === "pending") continue;
-      await requestResult(store.put({ ...entry, syncStatus: "synced" } satisfies StoredEntry));
+      if (!pendingDates.has(entry.entryDate)) store.put({ ...entry, syncStatus: "synced" } satisfies StoredEntry);
     }
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Falha ao atualizar o histórico local."));
+      tx.onabort = () => reject(tx.error ?? new Error("Atualização local cancelada."));
+    });
   } finally { db.close(); }
 }
 
