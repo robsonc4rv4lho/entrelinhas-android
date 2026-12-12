@@ -103,7 +103,6 @@ async function anonymousLogin(request: Request): Promise<Response> {
       .select("id,email,display_name,avatar_url,role,auth_user_id")
       .single();
     if (createError || !created) {
-      await authClient.auth.admin?.deleteUser?.(data.user.id);
       console.error("Anonymous profile creation failed", createError?.message);
       return json(request, { message: "Não foi possível preparar o espaço deste aparelho." }, 500);
     }
