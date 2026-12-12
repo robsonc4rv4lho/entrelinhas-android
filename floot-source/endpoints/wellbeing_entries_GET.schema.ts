@@ -1,5 +1,5 @@
 import superjson from "superjson";
-import { getLocalEntries, mergeServerEntries } from "../../../src/offlineStore";
+import { getLocalEntries, hasClearPending, mergeServerEntries } from "../../../src/offlineStore";
 import { syncPendingEntries } from "../../../src/offlineSync";
 
 export type Entry = {
@@ -21,8 +21,9 @@ export const getWellbeingEntries = async (_init?: RequestInit): Promise<OutputTy
   const local = await getLocalEntries();
   if (navigator.onLine) {
     await syncPendingEntries();
+    if (await hasClearPending()) return { entries: await getLocalEntries(), preferences: { reminderEnabled: true, reminderTime: "19:30", timezone: "America/Sao_Paulo" } };
     try {
-      const response = await fetch("/_api/wellbeing_entries", { method: "GET" });
+      const response = await fetch("/_api/wellbeing_entries", { method: "GET", signal: AbortSignal.timeout(8000) });
       const body = superjson.parse<OutputType | { error: string }>(await response.text());
       if (response.ok && !("error" in body)) {
         await mergeServerEntries(body.entries);
@@ -31,7 +32,7 @@ export const getWellbeingEntries = async (_init?: RequestInit): Promise<OutputTy
     } catch {}
   }
   return {
-    entries: local,
+    entries: await getLocalEntries(),
     preferences: { reminderEnabled: true, reminderTime: "19:30", timezone: "America/Sao_Paulo" },
   };
 };
