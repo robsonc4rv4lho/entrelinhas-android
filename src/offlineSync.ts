@@ -29,7 +29,7 @@ export async function syncPendingEntries(): Promise<boolean> {
   for (const entry of await getPendingEntries()) {
     const { syncStatus: _syncStatus, ...payload } = entry;
     if (!await send("wellbeing_entries", payload)) return false;
-    await markEntrySynced(entry.entryDate);
+    await markEntrySynced(entry.entryDate, entry);
   }
   return true;
 }
