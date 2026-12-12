@@ -60,7 +60,7 @@ export async function ensureDeviceSession(): Promise<{ id: number; email: string
   const headers = new Headers({ apikey: API_KEY, "Content-Type": "application/json" });
   if (current?.access_token) {
     try {
-      const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${current.access_token}` } });
+      const response = await nativeFetch(`${API_BASE}/auth/session`, { headers: { ...Object.fromEntries(headers), Authorization: `Bearer ${current.access_token}` }, signal: AbortSignal.timeout(8000) });
       if (response.ok) {
         const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean } }>(await response.text());
         return body.user;
@@ -70,7 +70,7 @@ export async function ensureDeviceSession(): Promise<{ id: number; email: string
   }
 
   try {
-    const response = await nativeFetch(`${API_BASE}/auth/anonymous`, { method: "POST", headers });
+    const response = await nativeFetch(`${API_BASE}/auth/anonymous`, { method: "POST", headers, signal: AbortSignal.timeout(8000) });
     if (!response.ok) return null;
     const body = superjson.parse<{ user: { id: number; email: string; displayName: string; avatarUrl: string | null; role: "user" | "admin"; isAnonymous?: boolean }; access_token: string; refresh_token: string; expires_at?: number }>(await response.text());
     if (!body.access_token || !body.refresh_token || !body.user) return null;
@@ -98,6 +98,7 @@ async function performRefresh(): Promise<boolean> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: superjson.stringify({ refreshToken: current.refresh_token }),
+      signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {
       clearEntrelinhasAuth();
